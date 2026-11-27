@@ -119,6 +119,7 @@ struct MailMessage: Identifiable, Hashable {
     let uid: Int
     var from: MailAddress
     var to: [MailAddress]
+    var cc: [MailAddress] = []
     var subject: String
     var date: Date
     var snippet: String
@@ -158,19 +159,46 @@ enum FolderSelection: Hashable {
 
 // MARK: - Compose
 
+struct DraftAttachment: Identifiable, Hashable {
+    var id = UUID()
+    var filename: String
+    var contentType: String
+    var data: Data
+
+    var sizeText: String {
+        ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+    }
+}
+
+struct MailAttachment: Identifiable, Hashable {
+    var id = UUID()
+    var filename: String
+    var contentType: String
+    var data: Data
+
+    var sizeText: String {
+        ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+    }
+}
+
 struct Draft: Identifiable, Hashable {
     var id = UUID()
     var accountID: UUID
     var to: String = ""
     var cc: String = ""
+    var bcc: String = ""
     var subject: String = ""
     var body: String = ""
+    var attachments: [DraftAttachment] = []
 
-    var recipients: [String] {
-        to.split(whereSeparator: { $0 == "," || $0 == ";" })
+    private static func splitAddresses(_ raw: String) -> [String] {
+        raw.split(whereSeparator: { $0 == "," || $0 == ";" })
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
     }
+
+    var recipients: [String] { Self.splitAddresses(to) }
+    var allRecipients: [String] { Self.splitAddresses(to) + Self.splitAddresses(cc) + Self.splitAddresses(bcc) }
 }
 
 // MARK: - Address parsing

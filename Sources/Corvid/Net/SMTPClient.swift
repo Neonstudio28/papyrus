@@ -42,8 +42,10 @@ final class SMTPClient {
         fromName: String,
         to: [String],
         cc: [String],
+        bcc: [String],
         subject: String,
-        body: String
+        body: String,
+        attachments: [DraftAttachment]
     ) async throws {
         func headerSafe(_ value: String) -> String {
             value
@@ -66,7 +68,7 @@ final class SMTPClient {
         let sender = try await command("MAIL FROM:<\(senderAddress)>")
         guard sender.hasPrefix("250") else { throw MailError.server(sender) }
 
-        for recipient in to + cc {
+        for recipient in to + cc + bcc {
             let address = headerSafe(recipient)
             guard isSafeAddress(address) else {
                 throw MailError.server("\(address) is not a valid email address.")
@@ -86,7 +88,8 @@ final class SMTPClient {
             to: to,
             cc: cc,
             subject: subject,
-            body: body
+            body: body,
+            attachments: attachments
         )
         let stuffed = message
             .components(separatedBy: "\r\n")
@@ -116,7 +119,8 @@ final class SMTPClient {
         to: [String],
         cc: [String],
         subject: String,
-        body: String
+        body: String,
+        attachments: [DraftAttachment]
     ) -> String {
         func sanitizedHeader(_ value: String) -> String {
             value
@@ -129,7 +133,8 @@ final class SMTPClient {
         let fromHeader = displayName.isEmpty ? from : "\(encodeHeader(displayName)) <\(from)>"
         let domain = from.split(separator: "@").last.map(String.init) ?? "corvid.local"
         let safeSubject = sanitizedHeader(subject)
-        let boundary = "corvid-\(UUID().uuidString.lowercased())"
+        let alternativeBoundary = "corvid-alt-\(UUID().uuidString.lowercased())"
+        let mixedBoundary = "corvid-mixed-\(UUID().uuidString.lowercased())"
         let normalizedBody = body.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
 
         var lines: [String] = []
@@ -140,20 +145,61 @@ final class SMTPClient {
         lines.append("Date: \(Self.rfc2822Date(Date()))")
         lines.append("Message-ID: <\(UUID().uuidString.lowercased())@\(domain)>")
         lines.append("MIME-Version: 1.0")
-        lines.append("Content-Type: multipart/alternative; boundary=\"\(boundary)\"")
+
+        if attachments.isEmpty {
+            lines.append("Content-Type: multipart/alternative; boundary=\"\(alternativeBoundary)\"")
+        } else {
+            lines.append("Content-Type: multipart/mixed; boundary=\"\(mixedBoundary)\"")
+            lines.append("")
+            lines.append("--\(mixedBoundary)")
+            lines.append("Content-Type: multipart/alternative; boundary=\"\(alternativeBoundary)\"")
+        }
+
         lines.append("")
-        lines.append("--\(boundary)")
+        lines.append("--\(alternativeBoundary)")
         lines.append("Content-Type: text/plain; charset=utf-8")
         lines.append("Content-Transfer-Encoding: 8bit")
         lines.append("")
         lines.append(normalizedBody)
-        lines.append("--\(boundary)")
+        lines.append("--\(alternativeBoundary)")
         lines.append("Content-Type: text/html; charset=utf-8")
         lines.append("Content-Transfer-Encoding: 8bit")
         lines.append("")
         lines.append(htmlBody(from: normalizedBody))
-        lines.append("--\(boundary)--")
+        lines.append("--\(alternativeBoundary)--")
+
+        for attachment in attachments {
+            let cleanedName = sanitizedHeader(attachment.filename).isEmpty ? "attachment" : sanitizedHeader(attachment.filename)
+            let safeName = cleanedName
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            let type = attachment.contentType.isEmpty ? "application/octet-stream" : attachment.contentType
+            lines.append("")
+            lines.append("--\(mixedBoundary)")
+            lines.append("Content-Type: \(type); name=\"\(safeName)\"")
+            lines.append("Content-Transfer-Encoding: base64")
+            lines.append("Content-Disposition: attachment; filename=\"\(safeName)\"")
+            lines.append("")
+            lines.append(contentsOf: wrappedBase64(attachment.data))
+        }
+        if !attachments.isEmpty {
+            lines.append("")
+            lines.append("--\(mixedBoundary)--")
+        }
         return lines.joined(separator: "\r\n")
+    }
+
+    private func wrappedBase64(_ data: Data) -> [String] {
+        let encoded = data.base64EncodedString()
+        guard !encoded.isEmpty else { return [] }
+        var lines: [String] = []
+        var index = encoded.startIndex
+        while index < encoded.endIndex {
+            let end = encoded.index(index, offsetBy: 76, limitedBy: encoded.endIndex) ?? encoded.endIndex
+            lines.append(String(encoded[index..<end]))
+            index = end
+        }
+        return lines
     }
 
     private func htmlBody(from text: String) -> String {

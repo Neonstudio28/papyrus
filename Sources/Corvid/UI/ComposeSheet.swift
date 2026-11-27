@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ComposeSheet: View {
     let draft: Draft
@@ -9,8 +10,10 @@ struct ComposeSheet: View {
     @State private var accountID: UUID
     @State private var to: String
     @State private var cc: String
+    @State private var bcc: String
     @State private var subject: String
     @State private var bodyText: String
+    @State private var attachments: [DraftAttachment]
     @State private var sending = false
     @State private var errorText: String?
 
@@ -19,12 +22,18 @@ struct ComposeSheet: View {
         _accountID = State(initialValue: draft.accountID)
         _to = State(initialValue: draft.to)
         _cc = State(initialValue: draft.cc)
+        _bcc = State(initialValue: draft.bcc)
         _subject = State(initialValue: draft.subject)
         _bodyText = State(initialValue: draft.body)
+        _attachments = State(initialValue: draft.attachments)
     }
 
     private var account: MailAccount? {
         model.accounts.first { $0.id == accountID }
+    }
+
+    private var hasAnyRecipient: Bool {
+        [to, cc, bcc].contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 
     var body: some View {
@@ -32,8 +41,9 @@ struct ComposeSheet: View {
             header
             Rectangle().fill(Theme.hairline).frame(height: 1)
             fromRow
-            fieldRow("To", text: $to, prompt: "name@example.com")
+            fieldRow("To", text: $to, prompt: "name@yourdomain.com")
             fieldRow("Cc", text: $cc, prompt: "optional")
+            fieldRow("Bcc", text: $bcc, prompt: "optional")
             fieldRow("Subject", text: $subject, prompt: "Subject")
 
             ZStack(alignment: .topLeading) {
@@ -57,6 +67,36 @@ struct ComposeSheet: View {
                     .padding(.vertical, 10)
             }
             .frame(maxHeight: .infinity)
+
+            if !attachments.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(attachments) { attachment in
+                        HStack(spacing: 9) {
+                            LucideIcon(name: "paperclip", size: 12, color: Theme.secondary)
+                            Text(attachment.filename)
+                                .font(Theme.ui(11.5))
+                                .foregroundStyle(Theme.text)
+                                .lineLimit(1)
+                            Text(attachment.sizeText)
+                                .font(Theme.ui(10.5))
+                                .foregroundStyle(Theme.tertiary)
+                            Spacer()
+                            Button {
+                                attachments.removeAll { $0.id == attachment.id }
+                            } label: {
+                                LucideIcon(name: "x", size: 10, color: Theme.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Remove attachment")
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(height: 30)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(Theme.hairline).frame(height: 1)
+                        }
+                    }
+                }
+            }
 
             if let errorText {
                 HStack(spacing: 8) {
@@ -175,6 +215,19 @@ struct ComposeSheet: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
+            Button {
+                chooseAttachments()
+            } label: {
+                HStack(spacing: 6) {
+                    LucideIcon(name: "paperclip", size: 12, color: Theme.secondary)
+                    Text("Attach")
+                        .font(Theme.ui(12))
+                }
+                .foregroundStyle(Theme.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Attach files")
+
             Text("⌘↩ to send")
                 .font(Theme.ui(10.5))
                 .foregroundStyle(Theme.tertiary)
@@ -207,11 +260,27 @@ struct ComposeSheet: View {
             }
             .buttonStyle(PrimaryButtonStyle())
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(sending || to.trimmingCharacters(in: .whitespaces).isEmpty)
-            .opacity(to.trimmingCharacters(in: .whitespaces).isEmpty ? 0.5 : 1)
+            .disabled(sending || !hasAnyRecipient)
+            .opacity(hasAnyRecipient ? 1 : 0.5)
         }
         .padding(.horizontal, 16)
         .frame(height: 52)
+    }
+
+    private func chooseAttachments() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            guard let data = try? Data(contentsOf: url) else { continue }
+            guard data.count <= 20 * 1024 * 1024 else {
+                errorText = "\(url.lastPathComponent) is over the 20 MB attachment limit."
+                continue
+            }
+            let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            attachments.append(DraftAttachment(filename: url.lastPathComponent, contentType: type, data: data))
+        }
     }
 
     // MARK: Send
@@ -224,8 +293,10 @@ struct ComposeSheet: View {
         outgoing.accountID = accountID
         outgoing.to = to
         outgoing.cc = cc
+        outgoing.bcc = bcc
         outgoing.subject = subject
         outgoing.body = bodyText
+        outgoing.attachments = attachments
 
         Task {
             do {

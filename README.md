@@ -58,21 +58,25 @@ The app is designed around a few firm principles:
 
 - Message list with unread and flagged states
 - Search across the locally fetched message list
-- Plain-text rendering of plain-text and HTML mail
-- Reply and new-message composition
-- Archive, move, and delete actions
+- Plain-text rendering of plain-text and HTML mail, with clickable links preserved
+- Reply, Reply All, Forward, and new-message composition
+- Incoming attachment listing and save-as support
+- Archive, spam, move-to-folder, and delete actions
 - Permanent deletion uses single-message UID expunge where available and avoids a bare mailbox-wide expunge fallback
 - Automatic refresh interval configuration
 - Manual pull-to-refresh
 - Unread count in the Dock icon
+- Local notifications for newly arriving unread inbox mail
 
 ### Composition and sending
 
 - SMTP sending over implicit TLS
 - Plain LOGIN and AUTH PLAIN authentication support
-- To, Cc, subject, and body fields
+- To, Cc, Bcc, subject, and body fields
+- Attachment sending with multipart MIME encoding
 - HTML email generation from the composed text
-- Reply prefill from the selected message
+- Reply, Reply All, and Forward prefill from the selected message
+- Forwarded messages carry already-loaded attachments
 
 ### AI summaries
 
@@ -99,7 +103,6 @@ Papurus Mail is useful, but it is not yet a full replacement for mature clients 
 
 Current limitations include:
 
-- No attachment browsing or attachment sending workflow yet
 - No rich HTML rendering; HTML mail is converted to readable text
 - No conversation threading model
 - No OAuth sign-in flow; some providers may require app passwords or may not permit password-based IMAP
@@ -274,7 +277,6 @@ The generated output is `Sources/Corvid/UI/LucidePaths.swift`.
 
 The following are natural next steps, but they are not promised delivery commitments:
 
-- Attachment listing, viewing, and sending
 - OAuth2 browser-based authorization where providers require it
 - Rich HTML message display with strict content isolation
 - Conversation threading

@@ -29,6 +29,16 @@ struct PalmApp: App {
                 }
                 .keyboardShortcut("r", modifiers: .command)
 
+                Button("Reply All") {
+                    if let message = model.selectedMessage { model.replyAll(to: message) }
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+
+                Button("Forward") {
+                    if let message = model.selectedMessage { model.forward(message) }
+                }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+
                 Button("Summarise") {
                     if let message = model.selectedMessage { model.summarize(message) }
                 }
@@ -51,6 +61,8 @@ struct PalmApp: App {
                         Button("Archive") { model.archive(message) }
                             .keyboardShortcut("a", modifiers: [.command, .shift])
                     }
+                    Button("Move to Spam") { model.moveToSpam(message) }
+                        .keyboardShortcut("j", modifiers: [.command, .shift])
                     Button("Move to Trash") { model.requestDelete(message) }
                         .keyboardShortcut(.delete, modifiers: .command)
                 }
@@ -73,7 +85,7 @@ struct PalmApp: App {
                 Button("Refresh") {
                     Task { await model.refresh() }
                 }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .keyboardShortcut("r", modifiers: [.command, .option])
             }
         }
 

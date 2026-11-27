@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+import UserNotifications
 
 @MainActor
 final class MailModel: ObservableObject {
@@ -8,6 +9,7 @@ final class MailModel: ObservableObject {
     @Published private(set) var folders: [UUID: [MailFolder]] = [:]
     @Published private(set) var messages: [MailMessage] = []
     @Published private(set) var bodies: [String: String] = [:]
+    @Published private(set) var attachments: [String: [MailAttachment]] = [:]
     @Published private(set) var summaries: [String: String] = [:]
     @Published private(set) var loadingBodyID: String?
     @Published private(set) var summarizingID: String?
@@ -32,6 +34,9 @@ final class MailModel: ObservableObject {
     private var passwordCache: [UUID: String] = [:]
     private var passwordReads: [UUID: Task<String, Never>] = [:]
     private var refreshLoop: Task<Void, Never>?
+    private var notificationsAllowed = false
+    private var notificationBaselineReady = false
+    private var seenMessageIDs: Set<String> = []
 
     static let accentPalette = ["9B8CFF", "F2B25C", "6FC8B0", "7FC8FF", "F08A8A", "C7E07A"]
 
@@ -125,6 +130,9 @@ final class MailModel: ObservableObject {
             return
         }
         startAutoRefresh()
+        Task {
+            notificationsAllowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        }
         guard !accounts.isEmpty else { return }
         async let folderLoad: Void = loadFolders()
         async let initialRefresh: Void = refresh()
@@ -262,6 +270,35 @@ final class MailModel: ObservableObject {
         preloadSelectedBody()
         syncFolderCounts()
         updateDockBadge()
+        notifyNewMessagesIfNeeded()
+    }
+
+    /// The first successful inbox load is the baseline; only unread messages
+    /// appearing after that point produce a local notification. This avoids a
+    /// burst of notifications for mail that already existed when the app opened.
+    private func notifyNewMessagesIfNeeded() {
+        let currentIDs = Set(messages.map(\.id))
+        defer { seenMessageIDs.formUnion(currentIDs) }
+        guard selection.isUnified || selection.path.caseInsensitiveCompare("INBOX") == .orderedSame else { return }
+        guard notificationBaselineReady else {
+            notificationBaselineReady = true
+            return
+        }
+        guard notificationsAllowed else { return }
+
+        let fresh = messages.filter { $0.isUnread && !seenMessageIDs.contains($0.id) }
+        guard !fresh.isEmpty else { return }
+        let content = UNMutableNotificationContent()
+        if fresh.count == 1, let message = fresh.first {
+            content.title = message.subject
+            content.body = "\(message.from.display)\n\(message.snippet)"
+        } else {
+            content.title = "\(fresh.count) new messages"
+            content.body = fresh.prefix(3).map { "\($0.from.display): \($0.subject)" }.joined(separator: "\n")
+        }
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
     }
 
     /// Mailbox counts and the folder on screen, so a pull in the mailbox rail
@@ -332,13 +369,14 @@ final class MailModel: ObservableObject {
             if loadingBodyID == message.id { loadingBodyID = nil }
         }
         do {
-            let text = try await MailService.body(
+            let content = try await MailService.body(
                 for: account,
                 password: await password(for: account),
                 mailbox: message.folderPath,
                 uid: message.uid
             )
-            bodies[message.id] = text.isEmpty ? "This message has no readable text body." : text
+            bodies[message.id] = content.text.isEmpty ? "This message has no readable text body." : content.text
+            attachments[message.id] = content.attachments
         } catch {
             bodies[message.id] = "Could not load this message.\n\n\(error.localizedDescription)"
         }
@@ -369,6 +407,26 @@ final class MailModel: ObservableObject {
 
     func trashFolder(for accountID: UUID) -> MailFolder? {
         folders[accountID]?.first { $0.role == .trash }
+    }
+
+    func spamFolder(for accountID: UUID) -> MailFolder? {
+        folders[accountID]?.first { $0.role == .spam }
+    }
+
+    func moveToSpam(_ message: MailMessage) {
+        guard let spam = spamFolder(for: message.accountID) else {
+            status = "This account has no Spam folder."
+            return
+        }
+        performMove(message, to: spam)
+    }
+
+    func move(_ message: MailMessage, to folder: MailFolder) {
+        performMove(message, to: folder)
+    }
+
+    func movableFolders(for message: MailMessage) -> [MailFolder] {
+        (folders[message.accountID] ?? []).filter { $0.path != message.folderPath }
     }
 
     func canArchive(_ message: MailMessage) -> Bool {
@@ -593,10 +651,10 @@ final class MailModel: ObservableObject {
         if DemoMail.isEnabled {
             draft = Draft(
                 accountID: account.id,
-                to: "mira@example.com",
+                to: "mira@okafor.coffee",
                 cc: "",
-                subject: "Re: Launch schedule",
-                body: "Mira,\n\nThursday at eight works. I will review the final draft before we lock it in.\n\nAda"
+                subject: "Re: Roast schedule for the 24th",
+                body: "Mira,\n\nThursday at eight works. Keep the roaster warm and I will listen to the lighter profile before we lock it in.\n\nAda"
             )
             return
         }
@@ -609,21 +667,60 @@ final class MailModel: ObservableObject {
         )
     }
 
-    func reply(to message: MailMessage) {
-        guard let account = account(message.accountID) else { return }
+    private func quotedOriginal(_ message: MailMessage) -> String {
         let body = bodies[message.id] ?? ""
         let quoted = body.split(separator: "\n", omittingEmptySubsequences: false)
             .map { "> \($0)" }
             .joined(separator: "\n")
+        let stamp = message.date.formatted(date: .abbreviated, time: .shortened)
+        return "\n\nOn \(stamp), \(message.from.display) wrote:\n\(quoted)"
+    }
+
+    func reply(to message: MailMessage) {
+        reply(to: message, includeAll: false)
+    }
+
+    func replyAll(to message: MailMessage) {
+        reply(to: message, includeAll: true)
+    }
+
+    private func reply(to message: MailMessage, includeAll: Bool) {
+        guard let account = account(message.accountID) else { return }
         let subject = message.subject.lowercased().hasPrefix("re:")
             ? message.subject
             : "Re: \(message.subject)"
-        let stamp = message.date.formatted(date: .abbreviated, time: .shortened)
+        var cc: [String] = []
+        if includeAll {
+            let own = account.email.lowercased()
+            var seen: Set<String> = []
+            cc = (message.to + message.cc)
+                .map(\.email)
+                .filter { !$0.isEmpty && $0.lowercased() != own && $0.lowercased() != message.from.email.lowercased() }
+                .filter { seen.insert($0.lowercased()).inserted }
+        }
         draft = Draft(
             accountID: account.id,
             to: message.from.email,
+            cc: cc.joined(separator: ", "),
             subject: subject,
-            body: "\n\nOn \(stamp), \(message.from.display) wrote:\n\(quoted)"
+            body: quotedOriginal(message)
+        )
+    }
+
+    func forward(_ message: MailMessage) {
+        guard let account = account(message.accountID) else { return }
+        let subject = message.subject.lowercased().hasPrefix("fwd:")
+            ? message.subject
+            : "Fwd: \(message.subject)"
+        let body = bodies[message.id] ?? ""
+        let stamp = message.date.formatted(date: .abbreviated, time: .shortened)
+        draft = Draft(
+            accountID: account.id,
+            subject: subject,
+            body: "\n\n---------- Forwarded message ----------\nFrom: \(message.from.display) <\(message.from.email)>\nDate: \(stamp)\nSubject: \(message.subject)\n\n\(body)",
+            attachments: (attachments[message.id] ?? []).map {
+                DraftAttachment(filename: $0.filename, contentType: $0.contentType, data: $0.data)
+            }
         )
     }
 

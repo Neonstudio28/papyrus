@@ -103,6 +103,7 @@ enum MailService {
         let from = AddressParser.parseList(MIME.headerValue("from", in: fields) ?? "").first
             ?? MailAddress(name: "", email: "unknown sender")
         let to = AddressParser.parseList(MIME.headerValue("to", in: fields) ?? "")
+        let cc = AddressParser.parseList(MIME.headerValue("cc", in: fields) ?? "")
         let date = HeaderDate.parse(MIME.headerValue("date", in: fields)) ?? raw.internalDate ?? Date()
         let snippet = raw.snippet.map { MIME.snippet(from: $0, partHeaders: raw.snippetHeaders) } ?? ""
         let flags = raw.flags.map { $0.lowercased() }
@@ -112,6 +113,7 @@ enum MailService {
             uid: raw.uid,
             from: from,
             to: to,
+            cc: cc,
             subject: subject,
             date: date,
             snippet: snippet,
@@ -123,7 +125,7 @@ enum MailService {
 
     // MARK: Body
 
-    static func body(for account: MailAccount, password: String, mailbox: String, uid: Int) async throws -> String {
+    static func body(for account: MailAccount, password: String, mailbox: String, uid: Int) async throws -> (text: String, attachments: [MailAttachment]) {
         guard !password.isEmpty else { throw MailError.credentials }
         let client = IMAPClient(host: account.imapHost, port: UInt16(account.imapPort))
         defer { client.close() }
@@ -132,7 +134,7 @@ enum MailService {
         guard let data = try await client.fetchBody(mailbox: mailbox, uid: uid) else {
             throw MailError.parsing("The server did not return the message body.")
         }
-        return MIME.plainText(from: data)
+        return MIME.parsedContent(from: data)
     }
 
     static func markRead(account: MailAccount, password: String, mailbox: String, uid: Int) async throws {
@@ -195,7 +197,7 @@ enum MailService {
 
     static func send(draft: Draft, account: MailAccount, password: String) async throws {
         guard !password.isEmpty else { throw MailError.credentials }
-        guard !draft.recipients.isEmpty else {
+        guard !draft.allRecipients.isEmpty else {
             throw MailError.server("Add at least one recipient.")
         }
         let smtp = SMTPClient(host: account.smtpHost, port: UInt16(account.smtpPort))
@@ -215,22 +217,27 @@ enum MailService {
             return trimmed
         }
 
-        let recipients = draft.recipients.compactMap(cleanedAddress)
-        guard !recipients.isEmpty else {
+        func cleanedList(_ raw: String) -> [String] {
+            raw.split(whereSeparator: { $0 == "," || $0 == ";" })
+                .map(String.init)
+                .compactMap(cleanedAddress)
+        }
+        let recipients = cleanedList(draft.to)
+        let cc = cleanedList(draft.cc)
+        let bcc = cleanedList(draft.bcc)
+        guard !(recipients + cc + bcc).isEmpty else {
             throw MailError.server("Add at least one valid email address.")
         }
-        let cc = draft.cc
-            .split(whereSeparator: { $0 == "," || $0 == ";" })
-            .map(String.init)
-            .compactMap(cleanedAddress)
 
         try await smtp.send(
             from: account.email,
             fromName: account.displayName,
             to: recipients,
             cc: cc,
+            bcc: bcc,
             subject: draft.subject,
-            body: draft.body
+            body: draft.body,
+            attachments: draft.attachments
         )
     }
 }

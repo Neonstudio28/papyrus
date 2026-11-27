@@ -8,6 +8,15 @@ enum MIME {
         var text: String
     }
 
+    private struct LeafPart {
+        var headers: [String: String]
+        var body: Data
+        var media: String
+        var typeParameters: [String: String]
+        var disposition: String
+        var dispositionParameters: [String: String]
+    }
+
     static func plainText(from data: Data) -> String {
         let parts = leafParts(data)
         if let plain = parts.first(where: {
@@ -135,31 +144,87 @@ enum MIME {
     // MARK: Parts
 
     private static func leafParts(_ data: Data) -> [Part] {
+        collectLeafParts(data).compactMap { part in
+            guard part.media.isEmpty || part.media.hasPrefix("text/") else { return nil }
+            let text = decodeBody(
+                part.body,
+                encoding: part.headers["content-transfer-encoding"] ?? "",
+                charset: part.typeParameters["charset"]
+            )
+            return Part(type: part.media.isEmpty ? "text/plain" : part.media, text: text)
+        }
+    }
+
+    private static func collectLeafParts(_ data: Data) -> [LeafPart] {
         let (headers, body) = split(data)
         let contentType = headers["content-type"] ?? "text/plain; charset=utf-8"
         let media = mediaType(contentType)
-        let params = parameters(contentType)
+        let typeParameters = parameters(contentType)
+        let dispositionHeader = headers["content-disposition"] ?? ""
 
         if media.hasPrefix("multipart/") {
-            guard let boundary = params["boundary"] else { return [] }
-            var results: [Part] = []
+            guard let boundary = typeParameters["boundary"] else { return [] }
+            var results: [LeafPart] = []
             for part in splitParts(body, boundary: boundary) {
-                results.append(contentsOf: leafParts(part))
+                results.append(contentsOf: collectLeafParts(part))
             }
             return results
         }
 
         if media == "message/rfc822" {
-            return leafParts(body)
+            return collectLeafParts(body)
         }
 
-        guard media.isEmpty || media.hasPrefix("text/") else { return [] }
-        let text = decodeBody(
-            body,
-            encoding: headers["content-transfer-encoding"] ?? "",
-            charset: params["charset"]
-        )
-        return [Part(type: media.isEmpty ? "text/plain" : media, text: text)]
+        return [LeafPart(
+            headers: headers,
+            body: body,
+            media: media,
+            typeParameters: typeParameters,
+            disposition: mediaType(dispositionHeader),
+            dispositionParameters: parameters(dispositionHeader)
+        )]
+    }
+
+    /// Parses a complete RFC822 message once, preserving both the readable
+    /// body and any file-bearing MIME parts. Attachments are decoded eagerly
+    /// because the app currently fetches the complete message anyway.
+    static func parsedContent(from data: Data) -> (text: String, attachments: [MailAttachment]) {
+        let leaves = collectLeafParts(data)
+        let textParts = leaves.compactMap { part -> Part? in
+            guard part.media.isEmpty || part.media.hasPrefix("text/") else { return nil }
+            let text = decodeBody(
+                part.body,
+                encoding: part.headers["content-transfer-encoding"] ?? "",
+                charset: part.typeParameters["charset"]
+            )
+            return Part(type: part.media.isEmpty ? "text/plain" : part.media, text: text)
+        }
+
+        let text: String
+        if let plain = textParts.first(where: {
+            $0.type == "text/plain" && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }) {
+            text = clean(plain.text)
+        } else if let html = textParts.first(where: { $0.type == "text/html" }) {
+            text = htmlToText(html.text)
+        } else {
+            text = clean(textParts.first?.text ?? "")
+        }
+
+        let attachments = leaves.compactMap { part -> MailAttachment? in
+            let rawName = part.dispositionParameters["filename"] ?? part.typeParameters["name"] ?? ""
+            let filename = decodeHeader(rawName).trimmingCharacters(in: .whitespacesAndNewlines)
+            let isFilePart = part.disposition == "attachment" || !filename.isEmpty
+            guard isFilePart, !part.media.hasPrefix("text/") || !filename.isEmpty else { return nil }
+            let decoded = decodeBinaryBody(part.body, encoding: part.headers["content-transfer-encoding"] ?? "")
+            guard !decoded.isEmpty else { return nil }
+            return MailAttachment(
+                filename: filename.isEmpty ? "attachment" : filename,
+                contentType: part.media.isEmpty ? "application/octet-stream" : part.media,
+                data: decoded
+            )
+        }
+        return (text, attachments)
     }
 
     static func split(_ data: Data) -> (headers: [String: String], body: Data) {
@@ -243,16 +308,20 @@ enum MIME {
         return parts
     }
 
-    static func decodeBody(_ body: Data, encoding: String, charset: String?) -> String {
+    static func decodeBinaryBody(_ body: Data, encoding: String) -> Data {
         let normalized = encoding.lowercased().trimmingCharacters(in: .whitespaces)
-        var data = body
         if normalized.contains("base64") {
             let base64 = String(decoding: body, as: UTF8.self).filter { !$0.isWhitespace }
-            data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) ?? body
-        } else if normalized.contains("quoted-printable") {
-            data = decodeQuotedPrintable(body)
+            return Data(base64Encoded: base64, options: .ignoreUnknownCharacters) ?? Data()
         }
-        return decodeString(data, charset: charset)
+        if normalized.contains("quoted-printable") {
+            return decodeQuotedPrintable(body)
+        }
+        return body
+    }
+
+    static func decodeBody(_ body: Data, encoding: String, charset: String?) -> String {
+        decodeString(decodeBinaryBody(body, encoding: encoding), charset: charset)
     }
 
     static func decodeQuotedPrintable(_ data: Data) -> Data {
