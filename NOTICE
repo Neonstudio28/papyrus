@@ -1,0 +1,6 @@
+Papurus Mail includes third-party open-source components:
+
+- Redaction typeface, copyright The Redaction Project Authors, SIL Open Font License 1.1.
+- Funnel Display typeface, copyright The Funnel Display Project Authors, SIL Open Font License 1.1.
+- AlertToast, MIT License; see Sources/Corvid/Vendor/AlertToast/LICENSE.md.
+- Lucide icons, ISC License; see Resources/icons/LICENSE.

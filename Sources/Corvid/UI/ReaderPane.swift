@@ -1,0 +1,281 @@
+import SwiftUI
+import AppKit
+
+struct ReaderPane: View {
+    @EnvironmentObject private var model: MailModel
+    @EnvironmentObject private var preferences: Preferences
+
+    var body: some View {
+        Group {
+            if let message = model.selectedMessage {
+                reader(for: message)
+            } else if model.accounts.isEmpty {
+                EmptyView()
+            } else {
+                hint
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            LinearGradient(
+                colors: [Theme.reader.opacity(0.95), Theme.reader.opacity(0.74)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+    }
+
+    // MARK: Reader
+
+    private func reader(for message: MailMessage) -> some View {
+        let account = model.account(message.accountID)
+        let accent = model.accent(for: account ?? MailAccount())
+        let subjectSize = CGFloat(min(26, max(21, preferences.readerTextSize + 8)))
+
+        return ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("\(MailService.display(path: message.folderPath))  ·  \(account?.email ?? "")")
+                        .font(Theme.ui(11))
+                        .foregroundStyle(Theme.tertiary)
+                        .lineLimit(1)
+                    Text(message.subject)
+                        .font(Fonts.redaction(subjectSize))
+                        .foregroundStyle(Theme.text)
+                        .lineSpacing(2)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.bottom, 18)
+
+                HStack(alignment: .center, spacing: 11) {
+                    AccountAvatar(initials: message.from.initials, color: accent, size: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(message.from.display)
+                            .font(Theme.ui(13, .medium))
+                            .foregroundStyle(Theme.text.opacity(0.94))
+                        Text(message.from.email)
+                            .font(Theme.ui(11.5))
+                            .foregroundStyle(Theme.tertiary)
+                    }
+                    Spacer(minLength: 12)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(TimeLabel.long(message.date))
+                            .font(Theme.ui(11.5))
+                            .foregroundStyle(Theme.secondary)
+                        Text(recipientLine(message))
+                            .font(Theme.ui(11))
+                            .foregroundStyle(Theme.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.bottom, 14)
+
+                actions(for: message)
+                    .padding(.bottom, 18)
+
+                if let summary = model.summaries[message.id] {
+                    summaryCard(summary)
+                        .padding(.bottom, 18)
+                } else if model.summarizingID == message.id {
+                    summaryLoading
+                        .padding(.bottom, 18)
+                }
+
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+                body(for: message).padding(.top, 20)
+            }
+            .padding(.horizontal, 32)
+            .padding(.top, 26)
+            .padding(.bottom, 48)
+            .frame(maxWidth: 700, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.automatic)
+    }
+
+    private func actions(for message: MailMessage) -> some View {
+        HStack(spacing: 7) {
+            CapsuleAction(title: "Reply", symbol: "reply") {
+                model.reply(to: message)
+            }
+            CapsuleAction(
+                title: model.summarizingID == message.id ? "Summarising…" : "Summarise",
+                symbol: "sparkles",
+                isActive: model.summarizingID == message.id
+            ) {
+                model.summarize(message)
+            }
+
+            Spacer(minLength: 8)
+
+            ReaderIconButton(
+                symbol: "star",
+                tint: message.isFlagged ? Theme.warm : Theme.ink(0.55),
+                help: message.isFlagged ? "Remove star" : "Star message"
+            ) {
+                model.toggleStar(message)
+            }
+
+            if model.canArchive(message) {
+                ReaderIconButton(symbol: "archive", help: "Archive") {
+                    model.archive(message)
+                }
+            }
+
+            ReaderIconButton(symbol: "mail-open", help: "Mark as unread") {
+                model.markUnread(message)
+            }
+
+            ReaderIconButton(symbol: "copy", help: "Copy message text") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(model.bodies[message.id] ?? "", forType: .string)
+                model.status = "Message text copied to the clipboard."
+            }
+
+            ReaderIconButton(
+                symbol: "trash",
+                tint: Theme.danger.opacity(0.85),
+                help: model.isInTrash(message) ? "Delete permanently" : "Move to Trash"
+            ) {
+                model.requestDelete(message)
+            }
+        }
+    }
+
+    private func recipientLine(_ message: MailMessage) -> String {
+        guard !message.to.isEmpty else { return "No recipients" }
+        let names = message.to.prefix(3).map(\.display).joined(separator: ", ")
+        return "to \(names)"
+    }
+
+    // MARK: Body
+
+    @ViewBuilder
+    private func body(for message: MailMessage) -> some View {
+        if let text = model.bodies[message.id] {
+            Text(text)
+                .font(Theme.ui(CGFloat(preferences.readerTextSize)))
+                .foregroundStyle(Theme.text.opacity(0.9))
+                .lineSpacing(CGFloat(max(4, (preferences.readerTextSize - 13.5) * 1.2 + 5)))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Loading message…")
+                    .font(Theme.ui(11.5))
+                    .foregroundStyle(Theme.tertiary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 30)
+        }
+    }
+
+    // MARK: Summary
+
+    private func summaryCard(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                LucideIcon(name: "sparkles", size: 12, color: Theme.warm)
+                Text("Summary")
+                    .font(Theme.ui(11.5, .semibold))
+                    .foregroundStyle(Theme.warm)
+                Text("· \(preferences.aiModel)")
+                    .font(Theme.ui(11))
+                    .foregroundStyle(Theme.tertiary)
+                Spacer()
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                    model.status = "Summary copied."
+                } label: {
+                    LucideIcon(name: "copy", size: 11, color: Theme.tertiary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Copy summary")
+            }
+            Text(text)
+                .font(Theme.ui(12.5))
+                .foregroundStyle(Theme.text.opacity(0.88))
+                .lineSpacing(4)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Theme.warm.opacity(0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Theme.warm.opacity(0.16), lineWidth: 0.8)
+        )
+    }
+
+    private var summaryLoading: some View {
+        HStack(spacing: 9) {
+            ProgressView().controlSize(.small)
+            Text("Summarising…")
+                .font(Theme.ui(11.5))
+                .foregroundStyle(Theme.warm.opacity(0.9))
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Theme.warm.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Theme.warm.opacity(0.14), lineWidth: 0.8)
+        )
+    }
+
+    // MARK: Empty
+
+    private var hint: some View {
+        VStack(spacing: 10) {
+            LucideIcon(name: "mail-open", size: 24, stroke: 1.4, color: Theme.tertiary)
+            Text("Select a message")
+                .font(Theme.ui(13, .medium))
+                .foregroundStyle(Theme.secondary)
+            Text("⇧⌘S to summarise")
+                .font(Theme.ui(11))
+                .foregroundStyle(Theme.tertiary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct ReaderIconButton: View {
+    var symbol: String
+    var tint: Color = Theme.ink(0.55)
+    var help: String
+    var action: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            LucideIcon(name: symbol, size: 13, color: hovering ? Theme.ink(0.95) : tint)
+                .frame(width: 28, height: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Theme.ink(hovering ? 0.08 : 0.04))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Theme.hairline, lineWidth: 0.8)
+                )
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .help(help)
+    }
+}
