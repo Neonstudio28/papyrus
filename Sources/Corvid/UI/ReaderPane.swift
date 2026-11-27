@@ -154,7 +154,7 @@ struct ReaderPane: View {
     @ViewBuilder
     private func body(for message: MailMessage) -> some View {
         if let text = model.bodies[message.id] {
-            Text(text)
+            Text(linkedText(text))
                 .font(Theme.ui(CGFloat(preferences.readerTextSize)))
                 .foregroundStyle(Theme.text.opacity(0.9))
                 .lineSpacing(CGFloat(max(4, (preferences.readerTextSize - 13.5) * 1.2 + 5)))
@@ -171,6 +171,41 @@ struct ReaderPane: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 30)
         }
+    }
+
+    /// Plain-text mail still contains live web addresses. Build the attributed
+    /// string ourselves because SwiftUI does not make bare URLs clickable.
+    private func linkedText(_ text: String) -> AttributedString {
+        var output = AttributedString()
+        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        let nsText = text as NSString
+        let matches = detector?.matches(in: text, range: NSRange(location: 0, length: nsText.length)) ?? []
+        var location = 0
+
+        for match in matches {
+            guard let range = Range(match.range, in: text) else { continue }
+            let plainRange = NSRange(location: location, length: match.range.location - location)
+            if plainRange.length > 0, let plain = Range(plainRange, in: text) {
+                output.append(AttributedString(String(text[plain])))
+            }
+
+            var link = AttributedString(String(text[range]))
+            if let url = match.url {
+                link.link = url
+                link.foregroundColor = Theme.cool
+                link.underlineStyle = .single
+                output.append(link)
+            } else {
+                output.append(AttributedString(String(text[range])))
+            }
+            location = match.range.location + match.range.length
+        }
+
+        if location < nsText.length,
+           let tail = Range(NSRange(location: location, length: nsText.length - location), in: text) {
+            output.append(AttributedString(String(text[tail])))
+        }
+        return output
     }
 
     // MARK: Summary

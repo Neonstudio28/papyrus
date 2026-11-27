@@ -305,6 +305,7 @@ enum MIME {
             with: " ",
             options: .regularExpression
         )
+        text = preservingAnchorLinks(in: text)
         text = text.replacingOccurrences(of: "(?i)<br\\s*/?>", with: "\n", options: .regularExpression)
         text = text.replacingOccurrences(of: "(?i)<li[^>]*>", with: "\n• ", options: .regularExpression)
         text = text.replacingOccurrences(
@@ -325,6 +326,35 @@ enum MIME {
         }
         text = decodeNumericEntities(text)
         return clean(text)
+    }
+
+    /// HTML-only messages often use linked phrases rather than printing the
+    /// URL. Keep the destination in the plain-text rendering so the reader can
+    /// present it as a real clickable link.
+    private static func preservingAnchorLinks(in html: String) -> String {
+        let pattern = #"(?is)<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return html }
+        let matches = regex.matches(in: html, range: NSRange(html.startIndex..<html.endIndex, in: html))
+        guard !matches.isEmpty else { return html }
+
+        var output = ""
+        var cursor = html.startIndex
+        for match in matches {
+            guard let whole = Range(match.range, in: html),
+                  let hrefRange = Range(match.range(at: 1), in: html),
+                  let labelRange = Range(match.range(at: 2), in: html) else { continue }
+            output += html[cursor..<whole.lowerBound]
+            let href = html[hrefRange].trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = html[labelRange].trimmingCharacters(in: .whitespacesAndNewlines)
+            if href.isEmpty || label.localizedCaseInsensitiveContains(href) {
+                output += label
+            } else {
+                output += "\(label) (\(href))"
+            }
+            cursor = whole.upperBound
+        }
+        output += html[cursor...]
+        return output
     }
 
     private static func decodeNumericEntities(_ text: String) -> String {
