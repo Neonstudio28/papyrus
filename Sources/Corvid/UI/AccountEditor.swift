@@ -530,17 +530,17 @@ struct AccountEditor: View {
             return
         }
 
-        let secret = password.isEmpty ? model.password(for: candidate) : password
-        guard !secret.isEmpty else {
-            testMessage = "Enter the app password to test the connection."
-            testFailed = true
-            return
-        }
-
         testing = true
         testMessage = nil
         testFailed = false
         Task {
+            let secret = password.isEmpty ? await model.password(for: candidate) : password
+            guard !secret.isEmpty else {
+                testMessage = "Enter the app password to test the connection."
+                testFailed = true
+                testing = false
+                return
+            }
             do {
                 let folders = try await MailService.folders(for: candidate, password: secret)
                 testMessage = "Connected. \(folders.count) mailbox\(folders.count == 1 ? "" : "es") found — \(folders.prefix(4).map(\.name).joined(separator: ", "))."

@@ -86,7 +86,11 @@ enum MailService {
         let raw: [IMAPClient.RawMessage]
         do {
             raw = try await client.fetchHeaders(mailbox: mailbox, limit: limit, includeSnippet: true)
-        } catch {
+        } catch let error as MailError {
+            // Retry without snippet fields only when the server refused that
+            // fetch shape. Network failures already mean the connection is
+            // unusable, and retrying them hides the real error.
+            guard case .server = error else { throw error }
             raw = try await client.fetchHeaders(mailbox: mailbox, limit: limit, includeSnippet: false)
         }
         return raw.compactMap { message(from: $0, accountID: account.id, mailbox: mailbox) }

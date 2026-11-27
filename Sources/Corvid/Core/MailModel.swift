@@ -30,6 +30,7 @@ final class MailModel: ObservableObject {
     /// used to hit the Keychain again, so a rejected or prompting item made the
     /// app look broken in the middle of ordinary use.
     private var passwordCache: [UUID: String] = [:]
+    private var passwordReads: [UUID: Task<String, Never>] = [:]
     private var refreshLoop: Task<Void, Never>?
 
     static let accentPalette = ["9B8CFF", "F2B25C", "6FC8B0", "7FC8FF", "F08A8A", "C7E07A"]
@@ -92,9 +93,20 @@ final class MailModel: ObservableObject {
         accounts.first { $0.id == id }
     }
 
-    func password(for account: MailAccount) -> String {
+    /// Reads Keychain off the main actor and coalesces concurrent reads. A
+    /// synchronous read can leave a hidden access prompt spinning the inbox
+    /// forever; parallel refresh paths must share the same pending read.
+    func password(for account: MailAccount) async -> String {
         if let cached = passwordCache[account.id] { return cached }
-        let value = Keychain.read(account.id.uuidString) ?? ""
+        if let existing = passwordReads[account.id] { return await existing.value }
+
+        let key = account.id.uuidString
+        let read = Task.detached(priority: .userInitiated) {
+            Keychain.read(key) ?? ""
+        }
+        passwordReads[account.id] = read
+        let value = await read.value
+        passwordReads[account.id] = nil
         if !value.isEmpty { passwordCache[account.id] = value }
         return value
     }
@@ -135,7 +147,7 @@ final class MailModel: ObservableObject {
         var pending: [(account: MailAccount, password: String)] = []
 
         for account in accounts {
-            let password = password(for: account)
+            let password = await password(for: account)
             guard !password.isEmpty else {
                 // Silently skipping here is what made a failed Keychain read look
                 // like an empty mailbox with no explanation.
@@ -203,9 +215,10 @@ final class MailModel: ObservableObject {
 
         var collected: [MailMessage] = []
         var failure: String?
-        let credentials: [(MailAccount, String)] = targets.compactMap { account in
-            let password = password(for: account)
-            return password.isEmpty ? nil : (account, password)
+        var credentials: [(MailAccount, String)] = []
+        for account in targets {
+            let password = await password(for: account)
+            if !password.isEmpty { credentials.append((account, password)) }
         }
         if credentials.isEmpty, let first = targets.first {
             // Previously this fell through to an empty list with no message at
@@ -246,6 +259,7 @@ final class MailModel: ObservableObject {
         if selectedMessageID == nil || !messages.contains(where: { $0.id == selectedMessageID }) {
             selectedMessageID = messages.first?.id
         }
+        preloadSelectedBody()
         syncFolderCounts()
         updateDockBadge()
     }
@@ -271,6 +285,16 @@ final class MailModel: ObservableObject {
     }
 
     // MARK: Reading
+
+    /// Automatic selection displays the message immediately, so it must load
+    /// its body too; otherwise the reader can sit on a permanent placeholder
+    /// even though no fetch was ever started.
+    private func preloadSelectedBody() {
+        guard let id = selectedMessageID,
+              let message = messages.first(where: { $0.id == id }),
+              bodies[id] == nil else { return }
+        Task { await loadBody(message) }
+    }
 
     func selectNextMessage() {
         let list = visibleMessages
@@ -310,7 +334,7 @@ final class MailModel: ObservableObject {
         do {
             let text = try await MailService.body(
                 for: account,
-                password: password(for: account),
+                password: await password(for: account),
                 mailbox: message.folderPath,
                 uid: message.uid
             )
@@ -326,8 +350,8 @@ final class MailModel: ObservableObject {
         syncFolderCounts()
         updateDockBadge()
         guard let account = account(message.accountID) else { return }
-        let password = self.password(for: account)
         Task {
+            let password = await self.password(for: account)
             try? await MailService.markRead(
                 account: account,
                 password: password,
@@ -365,8 +389,8 @@ final class MailModel: ObservableObject {
         let enabled = !messages[index].isFlagged
         messages[index].isFlagged = enabled
         guard let account = account(message.accountID) else { return }
-        let password = self.password(for: account)
         Task {
+            let password = await self.password(for: account)
             do {
                 try await MailService.setFlag(
                     account: account,
@@ -388,8 +412,8 @@ final class MailModel: ObservableObject {
         syncFolderCounts()
         updateDockBadge()
         guard let account = account(message.accountID) else { return }
-        let password = self.password(for: account)
         Task {
+            let password = await self.password(for: account)
             do {
                 try await MailService.setFlag(
                     account: account,
@@ -443,12 +467,12 @@ final class MailModel: ObservableObject {
     }
 
     private func permanentlyDelete(_ message: MailMessage, account: MailAccount) {
-        let password = self.password(for: account)
         messages.removeAll { $0.id == message.id }
         if selectedMessageID == message.id { selectedMessageID = messages.first?.id }
         syncFolderCounts()
         updateDockBadge()
         Task {
+            let password = await self.password(for: account)
             do {
                 try await MailService.deletePermanently(
                     account: account,
@@ -467,12 +491,12 @@ final class MailModel: ObservableObject {
 
     private func performMove(_ message: MailMessage, to destination: MailFolder) {
         guard let account = account(message.accountID) else { return }
-        let password = self.password(for: account)
         messages.removeAll { $0.id == message.id }
         if selectedMessageID == message.id { selectedMessageID = messages.first?.id }
         syncFolderCounts()
         updateDockBadge()
         Task {
+            let password = await self.password(for: account)
             do {
                 try await MailService.move(
                     account: account,
@@ -610,7 +634,7 @@ final class MailModel: ObservableObject {
         try await MailService.send(
             draft: draft,
             account: account,
-            password: password(for: account)
+            password: await password(for: account)
         )
         self.draft = nil
         await refresh()
@@ -645,7 +669,7 @@ final class MailModel: ObservableObject {
             do {
                 folders[account.id] = try await MailService.folders(
                     for: account,
-                    password: self.password(for: account)
+                    password: await self.password(for: account)
                 )
             } catch {
                 status = error.localizedDescription
