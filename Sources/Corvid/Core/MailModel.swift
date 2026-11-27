@@ -114,8 +114,9 @@ final class MailModel: ObservableObject {
         }
         startAutoRefresh()
         guard !accounts.isEmpty else { return }
-        await loadFolders()
-        await refresh()
+        async let folderLoad: Void = loadFolders()
+        async let initialRefresh: Void = refresh()
+        _ = await (folderLoad, initialRefresh)
     }
 
     /// The timer is owned by the model, not by a view task: a view task is
@@ -131,6 +132,8 @@ final class MailModel: ObservableObject {
     func loadFolders(force: Bool = false) async {
         var updated: [UUID: [MailFolder]] = [:]
         var failure: String?
+        var pending: [(account: MailAccount, password: String)] = []
+
         for account in accounts {
             let password = password(for: account)
             guard !password.isEmpty else {
@@ -143,16 +146,32 @@ final class MailModel: ObservableObject {
             }
             if !force, let existing = folders[account.id], !existing.isEmpty {
                 updated[account.id] = existing
-                continue
+            } else {
+                pending.append((account, password))
             }
-            do {
-                updated[account.id] = try await MailService.folders(for: account, password: password)
-            } catch {
-                if failure == nil {
-                    failure = "\(account.email): \(error.localizedDescription)"
+        }
+
+        await withTaskGroup(of: (UUID, [MailFolder]?, String?).self) { group in
+            for (account, password) in pending {
+                group.addTask {
+                    do {
+                        let list = try await MailService.folders(for: account, password: password)
+                        return (account.id, list, nil)
+                    } catch {
+                        return (account.id, nil, error.localizedDescription)
+                    }
+                }
+            }
+            for await (id, list, error) in group {
+                if let list {
+                    updated[id] = list
+                } else if failure == nil, let error {
+                    let email = accounts.first { $0.id == id }?.email ?? "Account"
+                    failure = "\(email): \(error)"
                 }
             }
         }
+
         folders = updated
         if let failure { status = failure }
         updateDockBadge()

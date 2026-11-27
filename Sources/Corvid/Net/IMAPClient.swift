@@ -237,12 +237,15 @@ final class IMAPClient {
     /// The tagged completion line starts the reply (LOGIN, NOOP, any NO or BAD,
     /// where servers send no untagged data) or follows the CRLF that ends the
     /// last untagged line. Both shapes must match or the read blocks forever.
-    private func taggedLine(_ tag: String) -> Range<Data.Index>? {
+    private func taggedLine(_ tag: String, scanFrom: Data.Index? = nil) -> Range<Data.Index>? {
         let marker = Data("\(tag) ".utf8)
         if buffer.starts(with: marker) {
             return buffer.startIndex..<(buffer.startIndex + marker.count)
         }
-        guard let found = buffer.firstRange(of: Data("\r\n".utf8) + marker) else { return nil }
+        let completionMarker = Data("\r\n".utf8) + marker
+        let lowerBound = scanFrom ?? buffer.startIndex
+        guard lowerBound < buffer.endIndex,
+              let found = buffer[lowerBound...].firstRange(of: completionMarker) else { return nil }
         return (found.lowerBound + 2)..<found.upperBound
     }
 
@@ -252,15 +255,26 @@ final class IMAPClient {
         let tag = "\(tagSalt)\(String(format: "%04d", tagCounter))"
         try await write("\(tag) \(command)\r\n")
 
+        // Large FETCH replies arrive in many small chunks. Searching the whole
+        // accumulated response after every chunk is quadratic, so keep scanning
+        // only the new tail plus enough overlap to catch a marker split across
+        // two network reads.
+        let completionMarker = Data("\r\n\(tag) ".utf8)
+        var scannedByteCount = 0
+
         while true {
-            if let marker = taggedLine(tag),
+            let scanStartDistance = max(0, scannedByteCount - completionMarker.count + 1)
+            let scanStart = buffer.index(buffer.startIndex, offsetBy: min(buffer.count, scanStartDistance))
+            if let marker = taggedLine(tag, scanFrom: scanStart),
                let lineEnd = buffer[marker.upperBound...].firstRange(of: Data("\r\n".utf8)) {
                 let status = String(decoding: buffer[marker.upperBound..<lineEnd.lowerBound], as: UTF8.self)
                 let untagged = buffer.subdata(in: buffer.startIndex..<marker.lowerBound)
                 buffer.removeSubrange(buffer.startIndex..<lineEnd.upperBound)
                 return Reply(untagged: untagged, status: status)
             }
+            let countBeforeRead = buffer.count
             buffer.append(try await receive())
+            scannedByteCount = countBeforeRead
         }
     }
 
