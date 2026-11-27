@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <strong>Platform:</strong> macOS 26+ · <strong>UI:</strong> SwiftUI · <strong>Protocols:</strong> IMAP + SMTP over TLS · <strong>License:</strong> MIT
+  <strong>Platform:</strong> macOS 26+ · <strong>UI:</strong> SwiftUI · <strong>Protocols:</strong> IMAP + SMTP over TLS · <strong>License:</strong> MIT<br>
+  <strong>Website:</strong> <a href="https://neonstudio28.github.io/papyrus/">neonstudio28.github.io/papyrus</a>
 </p>
 
 ---
@@ -26,6 +27,8 @@
 ---
 
 ## What Papurus Mail is
+
+The public project website is available at [neonstudio28.github.io/papyrus](https://neonstudio28.github.io/papyrus/).
 
 Papurus Mail is a desktop mail client built as a small, inspectable Swift codebase. It connects directly from your Mac to the mail servers you configure. There is no Papurus account, relay server, analytics backend, or cloud mailbox copy operated by this project.
 

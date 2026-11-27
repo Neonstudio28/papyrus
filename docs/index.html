@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Papurus Mail — a Mac app for IMAP</title>
+<meta name="description" content="Papurus Mail connects to your IMAP server directly, on port 993. Your Mac fetches the mail and your Mac keeps it. No relay, no account, no sync service.">
+<meta name="theme-color" content="#eee4cc">
+<link rel="icon" href="assets/brand/mark-64.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/brand/icon-1024.png">
+<link rel="preload" href="assets/fonts/Redaction35-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="assets/fonts/InterTight-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/shots/compose.jpg" as="image" fetchpriority="high">
+<link rel="stylesheet" href="assets/styles.css?v=16">
+<script type="module" src="assets/main.js?v=10"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="header" id="header">
+  <div class="shell header__inner">
+    <a class="brand" href="#top">
+      <img class="brand__mark" src="assets/brand/icon-1024.png" alt="" width="36" height="36">
+      <span>Papurus Mail</span>
+    </a>
+
+    <nav class="nav" id="nav" aria-label="Primary">
+      <a href="#story">Tour</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#questions">Questions</a>
+    </nav>
+
+    <div class="header__actions">
+      <a class="btn btn--sm btn--dark" href="#download">Download</a>
+      <button class="menu" id="menu" aria-expanded="false" aria-controls="nav" aria-label="Open menu">
+        <span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="hero" id="top">
+    <div class="shell hero__grid">
+      <div class="hero__copy">
+        <p class="eyebrow">Version 1.0 · macOS 26</p>
+        <h1>No relay.<br>No account.<br>No sync service.</h1>
+        <p class="hero__lede">Papurus Mail is a Mac app that talks IMAP to your server directly, on port 993. Your Mac fetches the mail and your Mac keeps it. There is no Papurus server holding a copy, and no account to create.</p>
+        <div class="hero__actions">
+          <a class="btn btn--dark" href="https://github.com/Neonstudio28/papyrus" noopener>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            View Papurus Mail on GitHub
+          </a>
+          <a class="arrow-link" href="#story">Take the tour <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="hero__meta">macOS 26 · Apple silicon · 4.1 MB · iCloud, Gmail, Fastmail or your own server</p>
+      </div>
+
+      <div class="hero__art" aria-hidden="true">
+        <img class="hero__sun" src="assets/brand/sun-mark.png" alt="">
+        <img class="hero__icon" src="assets/brand/icon-1024.png" alt="">
+      </div>
+    </div>
+
+    <div class="shell hero__shot-shell">
+      <figure class="shot shot--hero">
+        <a class="shot__link" href="assets/shots/compose.jpg" data-shot>
+          <img src="assets/shots/compose.jpg" width="1600" height="1027" alt="The Papurus Mail compose sheet open over the inbox, with a reply written to a recipient." loading="eager" decoding="async" fetchpriority="high">
+        </a>
+        <figcaption>A reply opened with ⌘N, captured from Papurus Mail 1.0 on macOS 26.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- Sticky, scroll-driven tour -->
+  <section class="story" id="story">
+    <div class="shell story__head">
+      <p class="eyebrow">The tour</p>
+      <h2>One window: mailboxes, list, message.</h2>
+      <p class="section__lede">Three panes in fixed positions. Every account sits in the same sidebar, the list stays where you left it, and the reader does not jump when you switch mailboxes.</p>
+    </div>
+
+    <div class="shell story__layout">
+      <div class="story__stage">
+        <div class="story__progress" aria-hidden="true">
+          <i class="is-on"></i><i></i><i></i>
+        </div>
+        <div class="story__window" id="story-window">
+          <img class="story__img is-active" src="assets/shots/inbox.jpg" width="1600" height="1027" alt="The Papurus Mail main window with the mailbox sidebar, an empty message list and the ASCII backdrop." loading="eager" decoding="async">
+          <img class="story__img" src="assets/shots/compose.jpg" width="1600" height="1027" alt="The compose sheet open over the inbox with a reply written." loading="lazy" decoding="async">
+          <img class="story__img" src="assets/shots/appearance.jpg" width="1600" height="1337" alt="The Appearance panel showing backdrop shape, palette and sliders." loading="lazy" decoding="async">
+        </div>
+        <p class="story__caption" id="story-caption">One mailbox added, nothing fetched yet.</p>
+      </div>
+
+      <div class="story__steps" id="story-steps">
+        <article class="story__step is-active" data-index="0">
+          <p class="eyebrow">01 — Inbox</p>
+          <h3>Every account in one window.</h3>
+          <p>Each IMAP account gets its own mailbox tree in the same sidebar. A unified inbox sits above them when you want one place to start, and unread counts come from the server, not from a guess.</p>
+          <ul class="ticks">
+            <li>All Inboxes, Starred and Drafts</li>
+            <li>Folder roles read from the mailbox list</li>
+            <li><kbd>⌘F</kbd> searches the open mailbox</li>
+          </ul>
+        </article>
+
+        <article class="story__step" data-index="1">
+          <p class="eyebrow">02 — Compose</p>
+          <h3>Compose in the message pane.</h3>
+          <p><kbd>⌘N</kbd> opens the composer over the window instead of a second one behind it. From, to, cc, subject and a plain-text body; sending leaves over SMTP with the password in your Keychain.</p>
+          <ul class="ticks">
+            <li>Per-account signature and colour</li>
+            <li>Reply, cc and discard on one line</li>
+            <li>SMTP over TLS, port 465</li>
+          </ul>
+        </article>
+
+        <article class="story__step" data-index="2">
+          <p class="eyebrow">03 — Appearance</p>
+          <h3>Liquid Glass, with a slider.</h3>
+          <p>Panels use Liquid Glass on macOS 26. Glass strength, panel rounding, sidebar translucency and reader text size are settings rather than constants. Behind them the backdrop is a live ASCII field.</p>
+          <ul class="ticks">
+            <li>Horizon, Pinch, Rise and Eclipse</li>
+            <li>Aurora, Ember, Moss and Graphite</li>
+            <li>Brightness and rounding saved as you drag</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--keys" id="features">
+    <div class="shell">
+      <div class="keys-block">
+        <div class="keys-block__copy">
+          <p class="eyebrow">Keyboard</p>
+          <h3>Every toolbar action is a menu command.</h3>
+          <p>Nothing is buried behind an icon you have to hunt for. The same items appear in the menu bar, with the shortcuts printed next to them.</p>
+        </div>
+        <ul class="keys">
+          <li><kbd>⌘N</kbd><span>New message</span></li>
+          <li><kbd>⌘F</kbd><span>Search mail</span></li>
+          <li><kbd>⇧⌘R</kbd><span>Refresh mailboxes</span></li>
+          <li><kbd>⇧⌘S</kbd><span>Summarise message</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="dark" id="privacy">
+    <div class="shell dark__inner">
+      <div class="dark__head">
+        <p class="eyebrow eyebrow--dark">How it works</p>
+        <h2>Nothing of yours sits on our servers.</h2>
+        <p class="dark__lede">There is no Papurus backend to audit, because there is no Papurus backend. Four things you can check yourself.</p>
+      </div>
+
+      <dl class="proof">
+        <div class="proof__row">
+          <dt>Mail bodies</dt>
+          <dd>Fetched when you open a message and held in memory. Nothing is written to a cache you would have to find and delete.</dd>
+        </div>
+        <div class="proof__row">
+          <dt>Credentials</dt>
+          <dd>IMAP and SMTP passwords, and any model key, are Keychain items. The account file on disk holds the host and the address, never the secret.</dd>
+        </div>
+        <div class="proof__row">
+          <dt>Summaries</dt>
+          <dd>The selected message, cut at 12,000 characters, goes to the OpenAI-compatible endpoint you configure. If you configure none, nothing is sent.</dd>
+        </div>
+        <div class="proof__row">
+          <dt>Telemetry</dt>
+          <dd>None. The app's network requests are the ones you can name: your IMAP host, your SMTP host, and your model endpoint.</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="section" id="download">
+    <div class="shell download">
+      <div class="download__copy">
+        <p class="eyebrow">Download</p>
+        <h2>Papurus Mail 1.0</h2>
+        <p class="section__lede">A disk image with one app inside. Drag it to Applications and add a mailbox when you are ready. No account, no wizard, no sign-in window.</p>
+
+        <div class="download__actions">
+          <a class="btn btn--dark" href="https://github.com/Neonstudio28/papyrus" noopener>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            View source on GitHub
+          </a>
+          <span class="download__size">4.1 MB</span>
+        </div>
+
+        <p class="download__note">This build is signed ad hoc, so the first launch needs a right-click on the app and <strong>Open</strong>. macOS remembers the choice afterwards.</p>
+      </div>
+
+      <aside class="download__panel">
+        <dl class="specs">
+          <div><dt>Version</dt><dd>1.0 (1)</dd></div>
+          <div><dt>Requires</dt><dd>macOS 26 or later</dd></div>
+          <div><dt>Processor</dt><dd>Apple silicon, arm64</dd></div>
+          <div><dt>Disk image</dt><dd>4.1 MB</dd></div>
+          <div><dt>Built with</dt><dd>SwiftUI, Swift 6</dd></div>
+        </dl>
+        <ol class="steps">
+          <li><span>1</span>Open the disk image, drag Papurus Mail into Applications.</li>
+          <li><span>2</span>Right-click the app, choose Open, confirm once.</li>
+          <li><span>3</span>Add a mailbox — IMAP host, address, app password.</li>
+        </ol>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section section--faq" id="questions">
+    <div class="shell shell--narrow">
+      <div class="section__head">
+        <p class="eyebrow">Questions</p>
+        <h2>Five things people ask first.</h2>
+      </div>
+
+      <div class="faq">
+        <details class="qa" open>
+          <summary>Do you have a copy of my mail?</summary>
+          <div class="qa__body"><p>No. Papurus Mail opens a TLS connection from your Mac to the IMAP and SMTP hosts you enter. There is no server in the middle, no sync service, and no mailbox stored anywhere except your provider and your Mac.</p></div>
+        </details>
+        <details class="qa">
+          <summary>Which providers work?</summary>
+          <div class="qa__body"><p>Any IMAP server that takes a username and password: iCloud, Gmail and Fastmail all work with a provider-issued app password, and so does a mailbox on your own domain. Microsoft 365 needs OAuth, which this build does not implement. Proton needs its Bridge running.</p></div>
+        </details>
+        <details class="qa">
+          <summary>Where do summaries go?</summary>
+          <div class="qa__body"><p>The selected message's subject, sender and body — cut at 12,000 characters — are posted to the OpenAI-compatible endpoint in Settings, with the key you entered. No endpoint, no request: the button tells you so instead.</p></div>
+        </details>
+        <details class="qa">
+          <summary>Why macOS 26 and Apple silicon only?</summary>
+          <div class="qa__body"><p>The build is compiled for arm64 and uses the Liquid Glass APIs that arrive with macOS 26. Both are real limits of this release, not a policy.</p></div>
+        </details>
+        <details class="qa">
+          <summary>How do I remove it completely?</summary>
+          <div class="qa__body"><p>Quit the app, drag it from Applications to the Trash, then delete <code>~/Library/Application Support/Papurus Mail</code> for the saved account list. Passwords are Keychain items, so remove the Papurus Mail entries in Keychain Access too.</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="shell">
+    <div class="footer__grid">
+      <div class="footer__brand">
+        <a class="brand brand--footer" href="#top">
+          <img class="brand__mark" src="assets/brand/icon-1024.png" alt="" width="36" height="36">
+          <span>Papurus Mail</span>
+        </a>
+        <p>Papurus Mail 1.0. A Mac app for IMAP, built with SwiftUI for macOS 26.</p>
+      </div>
+      <nav class="footer__col" aria-label="App">
+        <h3>App</h3>
+        <a href="#story">Tour</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#download">Download</a>
+        <a href="#questions">Questions</a>
+      </nav>
+      <div class="footer__col">
+        <h3>This build</h3>
+        <span>Version 1.0 (1)</span>
+        <span>macOS 26 · arm64</span>
+        <span>IMAP 993 · SMTP 465</span>
+      </div>
+    </div>
+
+    <div class="footer__legal">
+      <span>© 2026 Papurus Mail</span>
+      <div class="footer__right">
+        <span>Screenshots captured from version 1.0 on macOS 26.</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<div class="cta-bar" id="cta-bar" hidden>
+  <img src="assets/brand/icon-1024.png" alt="" width="28" height="28">
+  <div class="cta-bar__text">
+    <strong>Papurus Mail 1.0</strong>
+    <span>macOS 26 · Apple silicon · 4.1 MB</span>
+  </div>
+  <a class="btn btn--sm btn--dark" href="https://github.com/Neonstudio28/papyrus" noopener>Download</a>
+  <button class="cta-bar__close" id="cta-close" aria-label="Dismiss">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+  </button>
+</div>
+
+<dialog class="lightbox" id="lightbox" aria-label="Screenshot viewer">
+  <div class="lightbox__bar">
+    <span class="lightbox__count" id="lightbox-count">1 / 1</span>
+    <div class="lightbox__nav">
+      <button id="lightbox-prev" aria-label="Previous screenshot" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <button id="lightbox-next" aria-label="Next screenshot" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+      <button id="lightbox-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+  </div>
+  <img class="lightbox__img" id="lightbox-img" src="" alt="">
+</dialog>
+
+</body>
+</html>
